@@ -6,7 +6,7 @@ const SOURCE={w:1134,h:1500,x:47,y:100,cw:1040,ch:1242,cx:567,cy:721};
 const composite=document.createElement("canvas");composite.width=SOURCE.w;composite.height=SOURCE.h;
 const art=composite.getContext("2d",{willReadFrequently:true});
 const base=$("spriteFallback"),outfitAsset=$("outfitAsset");
-let outfitId="outfit1",outfitReady=false,customLayer=null,studioPaused=false,eco=false,restDirty=true,hasMoving=true,needsFrame=true,lastPaint=0;
+let outfitId="outfit1",outfitReady=false,customLayer=null,customKey=null,studioPaused=false,eco=false,restDirty=true,hasMoving=true,needsFrame=true,lastPaint=0;
 try{const pref=localStorage.getItem("peggy_outfit");if(pref==="base"||pref==="custom")outfitId=pref}catch{}
 const restCanvas=document.createElement("canvas"),restCtx=restCanvas.getContext("2d");
 const renderSprite=document.createElement("canvas"),renderCtx=renderSprite.getContext("2d");
@@ -37,16 +37,21 @@ function setOutfit(id){
  outfitId=id;
  $("baseOutfit").classList.toggle("active",id==="base");$("outfit1").classList.toggle("active",id==="outfit1");
  $("baseOutfit").setAttribute("aria-pressed",id==="base");$("outfit1").setAttribute("aria-pressed",id==="outfit1");
- $("wearCustom").classList.toggle("active",id==="custom");$("wearCustom").setAttribute("aria-pressed",id==="custom");
+
  try{localStorage.setItem("peggy_outfit",id)}catch{}
  rebuild();
+ if(typeof window.dispatchEvent==="function"&&typeof CustomEvent!=="undefined")window.dispatchEvent(new CustomEvent("peggy:outfit",{detail:{type:outfitId,customId:customKey}}));
 }
 $("baseOutfit").onclick=()=>setOutfit("base");
 $("outfit1").onclick=()=>setOutfit("outfit1");
-$("wearCustom").onclick=()=>{if(customLayer)setOutfit("custom")};
 window.PeggyWardrobe={
- setCustomLayer(source,activate=true){if(!customLayer){customLayer=document.createElement("canvas");customLayer.width=SOURCE.w;customLayer.height=SOURCE.h}const c=customLayer.getContext("2d");c.clearRect(0,0,SOURCE.w,SOURCE.h);c.drawImage(source,0,0,SOURCE.w,SOURCE.h);$("wearCustom").hidden=false;if(activate||outfitId==="custom")setOutfit("custom");else rebuild()},
- deleteCustomLayer(){customLayer=null;$("wearCustom").hidden=true;if(outfitId==="custom")setOutfit("base");else rebuild()},
+ setCustomLayer(source,activate=true,key=null){
+  if(!customLayer){customLayer=document.createElement("canvas");customLayer.width=SOURCE.w;customLayer.height=SOURCE.h}
+  customKey=key;const c=customLayer.getContext("2d");c.clearRect(0,0,SOURCE.w,SOURCE.h);c.drawImage(source,0,0,SOURCE.w,SOURCE.h);
+  if(activate||outfitId==="custom")setOutfit("custom");else rebuild()
+ },
+ deleteCustomLayer(key=null){if(key!==null&&key!==customKey)return;customLayer=null;customKey=null;if(outfitId==="custom")setOutfit("base");else rebuild()},
+ getActive(){return {type:outfitId,customId:customKey}},
  pause(value){studioPaused=Boolean(value);needsFrame=true;lastPaint=0},
  base
 };

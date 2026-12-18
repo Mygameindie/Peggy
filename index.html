@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#e7efe1">
 <title>Peggy · Regeneration Lab</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="editor.css?v=gallery2">
 </head>
 <body>
 <div class="app">
@@ -40,7 +40,7 @@
     <h2>Outfits</h2>
     <button class="outfit-chip" id="baseOutfit" aria-pressed="false">Base</button>
     <button class="outfit-chip active" id="outfit1" aria-pressed="true"><img src="assets/Outfit1(1)b.png" alt="">Outfit 1</button>
-    <button class="outfit-chip" id="wearCustom" aria-pressed="false" hidden>My outfit</button>
+    <div id="customOutfitList" class="custom-outfit-list" aria-label="Saved custom outfits"></div>
     <button class="outfit-chip custom-entry" id="openStudio">✎ Custom clothing</button>
   </div>
  </section>
@@ -56,6 +56,11 @@
  </header>
  <div class="studio-workspace">
   <aside class="studio-toolbar" aria-label="Drawing tools">
+   <div class="studio-control gallery-heading"><label for="studioOutfits">My designs</label><button class="new-outfit" id="newOutfit">＋ New</button></div>
+   <select id="studioOutfits" class="outfit-select" aria-label="Select an outfit to edit"><option value="">New design</option></select>
+   <label class="outfit-name-label" for="outfitName">Outfit name</label>
+   <input id="outfitName" class="outfit-name" type="text" maxlength="40" placeholder="Custom outfit" autocomplete="off">
+   <div class="studio-divider"></div>
    <div class="studio-tools" role="group" aria-label="Choose drawing tool">
     <button id="pencilTool" class="studio-tool selected" aria-pressed="true"><span>✎</span>Pencil</button>
     <button id="eraserTool" class="studio-tool" aria-pressed="false"><span>▱</span>Eraser</button>
@@ -70,7 +75,10 @@
    <p class="studio-note">Apple Pencil pressure works automatically. Pen only ignores finger touches.</p>
    <div class="studio-control"><label for="showGuide">Base guide</label><input type="checkbox" id="showGuide" checked></div>
    <div class="studio-divider"></div>
-   <div class="studio-history"><button id="undoStroke" disabled>↶ Undo</button><button id="redoStroke" disabled>↷ Redo</button><button id="clearDrawing">Clear</button><button id="exportClothes">Export PNG</button><button id="deleteOutfit" class="delete-outfit">Delete outfit</button></div>
+   <div class="studio-history"><button id="undoStroke" disabled>↶ Undo</button><button id="redoStroke" disabled>↷ Redo</button><button id="clearDrawing">Clear</button><button id="exportClothes">Export PNG</button><button id="deleteOutfit" class="delete-outfit" disabled>Delete outfit</button></div>
+   <div id="outfitConfirm" class="outfit-confirm" role="alertdialog" aria-labelledby="confirmMessage" hidden>
+    <p id="confirmMessage"></p><div><button id="cancelOutfitAction">Cancel</button><button id="confirmOutfitAction">Delete</button></div>
+   </div>
    <p class="studio-status" id="studioStatus" role="status">Your drawing is a separate transparent clothing layer.</p>
   </aside>
   <div class="studio-sheet">
@@ -81,7 +89,7 @@
   </div>
  </div>
 </section>
-<script src="script.js"></script>
-<script src="editor.js"></script>
+<script src="script.js?v=gallery2"></script>
+<script src="editor.js?v=gallery2"></script>
 </body>
 </html>

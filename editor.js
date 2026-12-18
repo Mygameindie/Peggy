@@ -6,7 +6,7 @@ const W=1134,H=1500,ctx=layer.getContext("2d",{willReadFrequently:true}),guideCt
 const backup=document.createElement("canvas");backup.width=W;backup.height=H;
 const backupCtx=backup.getContext("2d",{willReadFrequently:true});
 const colors=["#315e8a","#eebf77","#f8f2dd","#22272d","#dd8d98","#91b9a2","#a995d5","#ffffff"];
-let tool="pencil",active=null,lastPen=-Infinity,dirty=false,opened=false,undo=[],redo=[],dbPromise=null,savedLoaded=false,restoreEpoch=0,storageSource=null;
+let tool="pencil",active=null,lastPen=-Infinity,dirty=false,opened=false,undo=[],redo=[],dbPromise=null,records=[],currentId=null,revision=0,busy=false,pendingAction=null,loadTicket=0,wearTicket=0,restoreFinished=false,persistQueue=Promise.resolve();
 const MAX_HISTORY=36*1024*1024;
 const status=message=>{$("studioStatus").textContent=message};
 
@@ -19,6 +19,9 @@ function paintGuide(){
 window.PeggyWardrobe.base.addEventListener("load",()=>{if(opened)paintGuide()});
 function openStudio(){
  if(opened)return;opened=true;paintGuide();studio.hidden=false;
+ const chosen=window.PeggyWardrobe.getActive();
+ if(!dirty&&chosen.type==="custom"&&chosen.customId&&chosen.customId!==currentId)loadDesign(chosen.customId);
+ renderGallery();
  document.body.classList.add("studio-open");
  window.PeggyWardrobe.pause(true);
  $("closeStudio").focus();
@@ -26,7 +29,7 @@ function openStudio(){
 function closeStudio(){
  if(!opened)return;
  if(active)finishStroke(false);
- opened=false;studio.hidden=true;document.body.classList.remove("studio-open");
+ cancelConfirmation();opened=false;studio.hidden=true;document.body.classList.remove("studio-open");
  window.PeggyWardrobe.pause(false);$("openStudio").focus();
 }
 $("openStudio").onclick=openStudio;$("closeStudio").onclick=closeStudio;
@@ -113,6 +116,7 @@ function finishStroke(cancel=false){
  try{if(layer.hasPointerCapture?.(s.id))layer.releasePointerCapture(s.id)}catch{}
 }
 function allowInput(e){
+ if(busy||pendingAction)return false;
  if(e.pointerType==="pen"){lastPen=performance.now();return true}
  if(e.pointerType==="touch"&&($("penOnly").checked||performance.now()-lastPen<500))return false;
  if($("penOnly").checked&&e.pointerType!=="pen")return false;
@@ -167,11 +171,14 @@ layer.addEventListener("pointercancel",e=>{if(active?.id===e.pointerId)finishStr
 layer.addEventListener("lostpointercapture",e=>{if(active?.id===e.pointerId)finishStroke()});
 document.addEventListener("keydown",e=>{
  if(!opened)return;
- if(e.key==="Escape"){closeStudio();return}
+ if(e.key==="Escape"){if(pendingAction)cancelConfirmation();else closeStudio();return}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();e.shiftKey?redoStroke():undoStroke()}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="y"){e.preventDefault();redoStroke()}
 });
 
+// Multiple independent designs. Store a revisioned catalog so a deleted outfit
+// cannot be resurrected by an old fallback copy on reload.
+const DB_KEY="gallery-v2",LOCAL_KEY="peggy_gallery_v2",ACTIVE_KEY="peggy_custom_active";
 function getDb(){
  if(!dbPromise)dbPromise=new Promise((resolve,reject)=>{
   try{
@@ -182,79 +189,166 @@ function getDb(){
  });
  return dbPromise;
 }
+function timed(promise,ms=3000){
+ return new Promise((resolve,reject)=>{const timeout=setTimeout(()=>reject(new Error("Storage timed out")),ms);Promise.resolve(promise).then(v=>{clearTimeout(timeout);resolve(v)},e=>{clearTimeout(timeout);reject(e)})})
+}
 function pngBlob(){return new Promise((resolve,reject)=>layer.toBlob(blob=>blob?resolve(blob):reject(new Error("PNG export failed")),"image/png"))}
-async function persist(){
- try{
-  const blob=await pngBlob(),db=await getDb();
-  await new Promise((resolve,reject)=>{const tx=db.transaction("outfits","readwrite");tx.objectStore("outfits").put(blob,"custom");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)});
-  storageSource="idb";try{localStorage.removeItem("peggy_custom_png")}catch{}
-  return true;
- }catch(e){
-  try{localStorage.setItem("peggy_custom_png",layer.toDataURL("image/png"));storageSource="local";return true}catch{return false}
+function idbRead(key){
+ return getDb().then(db=>new Promise((resolve,reject)=>{const req=db.transaction("outfits").objectStore("outfits").get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)}))
+}
+function readLocal(key){try{return localStorage.getItem(key)}catch{return null}}
+function writeLocal(key,value){try{localStorage.setItem(key,value);return true}catch{return false}}
+function removeLocal(key){try{localStorage.removeItem(key)}catch{}}
+function validCatalog(value){
+ return value&&value.version===2&&Number.isFinite(value.revision)&&Array.isArray(value.items)&&value.items.every(r=>typeof r.id==="string"&&typeof r.name==="string"&&typeof r.png==="string"&&r.png.startsWith("data:image/png"))
+}
+function localCatalog(){try{const v=JSON.parse(readLocal(LOCAL_KEY)||"null");return validCatalog(v)?v:null}catch{return null}}
+function persistCatalog(){
+ revision=Math.max(Date.now(),revision+1);
+ const snapshot={version:2,revision,items:records.map(r=>({...r}))};
+ // Local mirror is immediate; it also acts as a durable deletion record if IndexedDB
+ // is blocked in a browser preview. All IndexedDB writes are sent in order.
+ const localOK=writeLocal(LOCAL_KEY,JSON.stringify(snapshot));
+ if(localOK)removeLocal("peggy_custom_png");
+ const operation=async()=>{
+   try{
+    const db=await timed(getDb());
+    await timed(new Promise((resolve,reject)=>{const tx=db.transaction("outfits","readwrite");const store=tx.objectStore("outfits");store.put(snapshot,DB_KEY);store.delete("custom");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)}));
+    removeLocal("peggy_custom_png");return true;
+   }catch{return localOK}
+ };
+ persistQueue=persistQueue.catch(()=>false).then(operation);
+ return persistQueue;
+}
+function decodePNG(src){
+ return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(new Error("PNG could not be opened"));image.src=src})
+}
+function readBlob(blob){
+ return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob)})
+}
+function nextName(){let n=1,names=new Set(records.map(x=>x.name.toLowerCase()));while(names.has(("Custom "+n).toLowerCase()))n++;return "Custom "+n}
+function newId(){return typeof crypto!=="undefined"&&typeof crypto.randomUUID==="function"?crypto.randomUUID():"custom-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10)}
+function findRecord(id){return records.find(r=>r.id===id)}
+function setBusy(value){busy=value;$("saveOutfit").disabled=busy;$("deleteOutfit").disabled=busy||!currentId;$("newOutfit").disabled=busy;$("studioOutfits").disabled=busy}
+function renderGallery(){
+ const active=window.PeggyWardrobe.getActive();
+ const main=$("customOutfitList"),select=$("studioOutfits");
+ main.replaceChildren();select.replaceChildren();
+ const blank=document.createElement("option");blank.value="";blank.textContent="New design";select.append(blank);
+ for(const r of records){
+  const opt=document.createElement("option");opt.value=r.id;opt.textContent=r.name;select.append(opt);
+  const b=document.createElement("button");b.className="outfit-chip";b.textContent=r.name;b.title="Wear "+r.name;
+  const chosen=active.type==="custom"&&active.customId===r.id;b.classList.toggle("active",chosen);b.setAttribute("aria-pressed",chosen);
+  b.onclick=()=>wearRecord(r.id,true);main.append(b);
  }
+ select.value=currentId||"";$("deleteOutfit").disabled=busy||!currentId||!findRecord(currentId);
 }
-async function readPersisted(){
+if(typeof window.addEventListener==="function")window.addEventListener("peggy:outfit",e=>{if(e.detail?.type!=="custom")wearTicket++;renderGallery()});
+function cancelConfirmation(){
+ pendingAction=null;$("outfitConfirm").hidden=true;
+}
+function askConfirmation(message,button,action){
+ pendingAction=action;$("confirmMessage").textContent=message;$("confirmOutfitAction").textContent=button;
+ $("outfitConfirm").hidden=false;$("confirmOutfitAction").focus();$("outfitConfirm").scrollIntoView?.({block:"nearest"});
+}
+$("cancelOutfitAction").onclick=()=>{cancelConfirmation();renderGallery();status("Cancelled.")};
+$("confirmOutfitAction").onclick=()=>{const action=pendingAction;cancelConfirmation();if(action)action()};
+function initDraft(){
+ ctx.globalCompositeOperation="source-over";ctx.clearRect(0,0,W,H);
+ undo=[];redo=[];dirty=false;historyState();
+}
+function newDesign(){
+ loadTicket++;currentId=null;initDraft();$("outfitName").value=nextName();renderGallery();status("New design. Draw on Peggy's base, then save it.");
+}
+async function loadDesign(id){
+ if(!id){newDesign();return}
+ const record=findRecord(id);if(!record)return;
+ const token=++loadTicket;setBusy(true);status("Loading "+record.name+"…");
  try{
-  const db=await getDb();
-  const blob=await new Promise((resolve,reject)=>{const req=db.transaction("outfits").objectStore("outfits").get("custom");req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
-  if(blob){storageSource="idb";return blob}
- }catch{}
- try{const image=localStorage.getItem("peggy_custom_png");if(image)storageSource="local";return image}catch{return null}
+  const image=await decodePNG(record.png);
+  if(token!==loadTicket||!findRecord(id))return;
+  currentId=id;initDraft();ctx.drawImage(image,0,0,W,H);$("outfitName").value=record.name;status("Editing "+record.name+".");
+ }catch{status("Could not open this outfit.")}
+ finally{if(token===loadTicket){setBusy(false);renderGallery()}}
 }
-async function restoreSaved(){
- const epoch=restoreEpoch;
- try{
-  const source=await readPersisted();if(!source)return;
-  const url=typeof source==="string"?source:URL.createObjectURL(source);
-  const img=new Image();await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=reject;img.src=url});
-  if(typeof source!=="string")URL.revokeObjectURL(url);
-  if(epoch!==restoreEpoch)return;
-  if(!dirty){ctx.clearRect(0,0,W,H);ctx.drawImage(img,0,0,W,H)}
-  window.PeggyWardrobe.setCustomLayer(img,false);savedLoaded=true;status("Saved custom outfit loaded.");
- }catch{status("Could not restore the saved outfit. You can create a new one.")}
-}
-async function deletePersisted(){
- const prior=storageSource;let localOK=false,idbOK=false;
- try{localStorage.removeItem("peggy_custom_png");localOK=true}catch{}
- try{
-  const db=await getDb();
-  await new Promise((resolve,reject)=>{const tx=db.transaction("outfits","readwrite");tx.objectStore("outfits").delete("custom");tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)});
-  idbOK=true;
- }catch{}
- storageSource=null;
- return (prior!=="local"||localOK)&&(prior!=="idb"||idbOK)&&(localOK||idbOK);
-}
-$("deleteOutfit").onclick=async()=>{
+function requestSwitch(id){
+ if(busy||id===currentId&&id!==null){renderGallery();return}
  if(active)finishStroke();
- if(!window.confirm("Delete your custom outfit and clear its drawing? This cannot be undone."))return;
- restoreEpoch++;
- $("deleteOutfit").disabled=true;$("saveOutfit").disabled=true;status("Deleting custom outfit…");
+ if(dirty){renderGallery();askConfirmation("Discard unsaved changes to this drawing?","Discard",()=>loadDesign(id));return}
+ loadDesign(id);
+}
+$("newOutfit").onclick=()=>requestSwitch(null);
+$("studioOutfits").onchange=()=>requestSwitch($("studioOutfits").value||null);
+$("outfitName").oninput=()=>{dirty=true};
+
+async function wearRecord(id,activate=true){
+ const r=findRecord(id);if(!r)return;
+ const ticket=++wearTicket;
  try{
-  const removed=await deletePersisted();
-  window.PeggyWardrobe.deleteCustomLayer();
-  ctx.globalCompositeOperation="source-over";ctx.clearRect(0,0,W,H);
-  undo=[];redo=[];dirty=false;savedLoaded=false;historyState();
-  status(removed?"Custom outfit deleted. You can draw a new one.":"Outfit removed from this session, but device storage could not be fully cleared.");
- }catch{status("Could not delete the outfit.")}
- finally{$("deleteOutfit").disabled=false;$("saveOutfit").disabled=false}
+  const img=await decodePNG(r.png);
+  if(ticket!==wearTicket||!findRecord(id))return;
+  window.PeggyWardrobe.setCustomLayer(img,activate,id);
+  writeLocal(ACTIVE_KEY,id);renderGallery();
+ }catch{status("Could not wear "+r.name+".")}
+}
+async function restoreGallery(){
+ const fromLocal=localCatalog();let fromDB=null;
+ try{const value=await timed(idbRead(DB_KEY));if(validCatalog(value))fromDB=value}catch{}
+ const catalog=fromDB&&(!fromLocal||fromDB.revision>fromLocal.revision)?fromDB:fromLocal;
+ if(catalog){records=catalog.items;revision=catalog.revision;}
+ else{
+  // Migrate the earlier single saved outfit without overwriting a v2 catalog.
+  let legacy=readLocal("peggy_custom_png");
+  if(!legacy){try{const blob=await timed(idbRead("custom"),1200);if(blob)legacy=typeof blob==="string"?blob:await readBlob(blob)}catch{}}
+  if(typeof legacy==="string"&&legacy.startsWith("data:image/png")){
+   records=[{id:"legacy-custom",name:"My outfit",png:legacy}];persistCatalog();
+  }
+ }
+ restoreFinished=true;renderGallery();
+ const active=window.PeggyWardrobe.getActive();
+ const remembered=findRecord(readLocal(ACTIVE_KEY))||records[0];
+ if(active.type==="custom"){
+  if(remembered)await wearRecord(remembered.id,true);
+  else window.PeggyWardrobe.deleteCustomLayer();
+ }
+ if(!busy&&!dirty&&currentId===null&&remembered&&opened)loadDesign(remembered.id);
+}
+const ready=restoreGallery();
+$("deleteOutfit").onclick=()=>{
+ if(!currentId||busy)return;
+ if(active)finishStroke();
+ const id=currentId,r=findRecord(id);if(!r)return;
+ askConfirmation("Delete “"+r.name+"” permanently? Your other outfits will stay saved.","Delete",()=>{
+  records=records.filter(x=>x.id!==id);wearTicket++;window.PeggyWardrobe.deleteCustomLayer(id);
+  if(readLocal(ACTIVE_KEY)===id)removeLocal(ACTIVE_KEY);
+  newDesign();renderGallery();status(r.name+" deleted.");
+  persistCatalog().then(ok=>{if(!ok)status(r.name+" removed in this session, but device storage could not be updated.")});
+ });
 };
 $("saveOutfit").onclick=async()=>{
+ if(busy||pendingAction)return;
  if(active)finishStroke();
- $("saveOutfit").disabled=true;$("deleteOutfit").disabled=true;status("Saving clothing…");
+ setBusy(true);status("Saving clothing…");
  try{
-  window.PeggyWardrobe.setCustomLayer(layer,true);
-  const saved=await persist();savedLoaded=saved;
-  if(saved){status("Outfit saved on this device.");closeStudio()}
-  else status("Wearing your outfit, but local storage is full or unavailable. Export your PNG to keep a copy.");
- }catch{status("Could not apply the clothing. Try exporting your PNG.")}
- finally{$("saveOutfit").disabled=false;$("deleteOutfit").disabled=false}
+  if(!restoreFinished)await ready;
+  const id=currentId||newId(),name=$("outfitName").value.trim().slice(0,40)||nextName();
+  const record={id,name,png:layer.toDataURL("image/png")};
+  const at=records.findIndex(x=>x.id===id);if(at>=0)records[at]=record;else records.push(record);
+  currentId=id;dirty=false;wearTicket++;
+  window.PeggyWardrobe.setCustomLayer(layer,true,id);writeLocal(ACTIVE_KEY,id);
+  renderGallery();status(name+" is ready to wear.");
+  const saved=await persistCatalog();
+  if(saved){status(name+" saved on this device.");closeStudio()}
+  else status("Wearing "+name+", but storage is full or unavailable. Export the PNG to keep it.");
+ }catch{status("Could not save the clothing. Try exporting your PNG.")}
+ finally{setBusy(false);renderGallery()}
 };
 $("exportClothes").onclick=async()=>{
  try{
   const blob=await pngBlob(),url=URL.createObjectURL(blob);
-  const a=document.createElement("a");a.href=url;a.download="Peggy-custom-outfit.png";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
+  const a=document.createElement("a");a.href=url;a.download=($("outfitName").value.trim()||"Peggy-custom-outfit").replace(/[^A-Za-z0-9_-]+/g,"-")+".png";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);
   status("Transparent clothing PNG ready.");
  }catch{status("Could not export the PNG.")}
 };
-restoreSaved();
+newDesign();
 })();

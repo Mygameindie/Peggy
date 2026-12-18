@@ -39,3 +39,17 @@ body.studio-open{overflow:hidden}
 @media(max-height:560px) and (min-width:701px){.studio-board{width:min(100%,calc((100dvh - 100px)*.756))}.studio-workspace{gap:8px;padding:8px}.studio-toolbar{padding:10px;gap:6px}.studio-tool{min-height:44px}.studio-note{font-size:11px}}
 
 .studio-history .delete-outfit{grid-column:1/-1;color:#9f4b4b;background:#f5e2df;border:1px solid #e6c6c1}.studio-history .delete-outfit:hover{background:#f0d7d3}
+
+.custom-outfit-list{display:contents}
+.custom-outfit-list .outfit-chip{max-width:185px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.new-outfit{background:#d9edde;color:#346952;border-radius:9px;padding:8px 10px;font-weight:750;font-size:12px;min-height:36px}
+.outfit-select,.outfit-name{width:100%;border:1px solid #cbd9cc;background:#f7f9f3;color:#304c40;border-radius:10px;padding:8px 10px;min-height:42px;font-size:16px;touch-action:manipulation}
+.outfit-name-label{font-size:12px;font-weight:750;color:#5e7869;margin-bottom:-7px}
+.outfit-confirm[hidden]{display:none!important}
+.outfit-confirm{background:#fdf0eb;border:1px solid #e2c5bc;border-radius:12px;padding:12px;color:#713b35}
+.outfit-confirm p{font-size:13px;line-height:1.4;margin:0 0 10px;font-weight:650}
+.outfit-confirm>div{display:flex;gap:8px}
+.outfit-confirm button{min-height:42px;border-radius:8px;flex:1;padding:6px;background:#f2e8e1;color:#62443d;font-size:13px;font-weight:750}
+#confirmOutfitAction{background:#a34f48;color:#fff}
+.studio-toolbar{overflow:visible}
+@media(min-width:701px){.studio-toolbar{max-height:calc(100dvh - 116px);overflow:auto;overscroll-behavior:contain}}
