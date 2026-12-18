@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#e7efe1">
+<title>Peggy · Regeneration Lab</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<div class="app">
+<header class="header">
+ <div class="identity"><div class="logo" aria-hidden="true">✳</div><div><h1>Peggy <span>Lab</span></h1><p>Planarian playground</p></div></div>
+ <div class="stats"><div><span id="sliceCount">0</span><small>Slices</small></div><div><span id="cloneCount">1</span><small>Peggys</small></div></div>
+</header>
+<main class="workspace">
+ <section class="play-panel">
+  <div class="play-header">
+   <div class="tools" role="group" aria-label="Interaction mode">
+    <button id="sliceMode" class="tool active" aria-pressed="true"><span class="tool-icon">╱</span> Slice</button>
+    <button id="grabMode" class="tool" aria-pressed="false"><span class="tool-icon">✋</span> Grab</button>
+   </div>
+   <div class="header-actions"><button class="action eco-btn" id="eco" aria-pressed="false" title="Reduce rendering load">Eco</button><button class="icon-btn" id="sound" title="Toggle sound" aria-label="Sound off" aria-pressed="false">♪</button></div>
+  </div>
+  <div class="stage" id="stage">
+   <img id="spriteFallback" class="sprite-fallback" src="assets/Peggy(1)b.png" alt="Peggy the planarian">
+   <img id="outfitAsset" src="assets/Outfit1(1)b.png" alt="" hidden>
+   <canvas id="game" aria-label="Peggy playground. Swipe to slice or switch to Grab and drag."></canvas>
+   <div class="stage-note"><span class="live-dot"></span><span id="stageStatus">Loading Peggy…</span></div>
+   <div class="gesture-hint" id="gestureHint">Swipe across Peggy</div>
+   <div class="floor-label">REGENERATION CHAMBER</div>
+  </div>
+  <div class="play-footer">
+   <button class="action primary" id="toss">↗ Toss Peggy</button>
+   <button class="action" id="resetPos" title="Reset the lab to one Peggy">↺ Reset lab</button>
+   <span class="clone-status" id="qualityStatus">Cloning always on</span>
+  </div>
+  <div class="outfit-picker" role="group" aria-label="Dress up">
+    <h2>Outfits</h2>
+    <button class="outfit-chip" id="baseOutfit" aria-pressed="false">Base</button>
+    <button class="outfit-chip active" id="outfit1" aria-pressed="true"><img src="assets/Outfit1(1)b.png" alt="">Outfit 1</button>
+    <button class="outfit-chip" id="wearCustom" aria-pressed="false" hidden>My outfit</button>
+    <button class="outfit-chip custom-entry" id="openStudio">✎ Custom clothing</button>
+  </div>
+ </section>
+
+</main>
+<footer class="footer"><span>Original character art by you.</span><span>Playful regeneration · No damage</span></footer>
+</div>
+<section class="studio" id="clothingStudio" role="dialog" aria-modal="true" aria-labelledby="studioTitle" hidden>
+ <header class="studio-header">
+  <button class="studio-back" id="closeStudio" aria-label="Return to playground">‹ Back</button>
+  <div class="studio-heading"><h1 id="studioTitle">Custom clothing</h1><p>Draw your own outfit on Peggy’s base.</p></div>
+  <button class="studio-save" id="saveOutfit">Save &amp; wear</button>
+ </header>
+ <div class="studio-workspace">
+  <aside class="studio-toolbar" aria-label="Drawing tools">
+   <div class="studio-tools" role="group" aria-label="Choose drawing tool">
+    <button id="pencilTool" class="studio-tool selected" aria-pressed="true"><span>✎</span>Pencil</button>
+    <button id="eraserTool" class="studio-tool" aria-pressed="false"><span>▱</span>Eraser</button>
+    <button id="bucketTool" class="studio-tool" aria-pressed="false"><span>◩</span>Bucket</button>
+   </div>
+   <div class="studio-control"><label for="brushColor">Color</label><input type="color" id="brushColor" value="#315e8a" aria-label="Brush color"></div>
+   <div id="studioPalette" class="studio-palette" role="group" aria-label="Color presets"></div>
+   <div class="studio-control"><label for="brushSize">Brush size</label><output id="sizeValue">18 px</output></div>
+   <input type="range" id="brushSize" min="2" max="120" value="18" aria-label="Brush size">
+   <div class="studio-divider"></div>
+   <div class="studio-control"><label for="penOnly">Pen only</label><input type="checkbox" id="penOnly"></div>
+   <p class="studio-note">Apple Pencil pressure works automatically. Pen only ignores finger touches.</p>
+   <div class="studio-control"><label for="showGuide">Base guide</label><input type="checkbox" id="showGuide" checked></div>
+   <div class="studio-divider"></div>
+   <div class="studio-history"><button id="undoStroke" disabled>↶ Undo</button><button id="redoStroke" disabled>↷ Redo</button><button id="clearDrawing">Clear</button><button id="exportClothes">Export PNG</button><button id="deleteOutfit" class="delete-outfit">Delete outfit</button></div>
+   <p class="studio-status" id="studioStatus" role="status">Your drawing is a separate transparent clothing layer.</p>
+  </aside>
+  <div class="studio-sheet">
+   <div class="studio-board" id="studioBoard">
+    <canvas id="guideCanvas" width="1134" height="1500" aria-hidden="true"></canvas>
+    <canvas id="drawingCanvas" width="1134" height="1500" aria-label="Draw clothing over Peggy with your finger, mouse or stylus"></canvas>
+   </div>
+  </div>
+ </div>
+</section>
+<script src="script.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>
