@@ -48,13 +48,19 @@ function createBoyfriend(ui, notify, redraw) {
    notify('Escape!');
  }
 
- const portrait=new Image(), mask=document.createElement('canvas'), tint=document.createElement('canvas');
+ const baseArt=new Image(), clothes=new Image(), portrait=document.createElement("canvas"), outfit=document.createElement("canvas"), mask=document.createElement('canvas'), tint=document.createElement('canvas');
  picker.value=original;
  let alpha, lastColor;
  const prior=document.createElement("canvas");
- portrait.onload=()=>{
-   mask.width=tint.width=portrait.naturalWidth;
-   mask.height=tint.height=portrait.naturalHeight;
+ function compose(){
+   if(!baseArt.naturalWidth)return;
+   // Crop origins on the shared canvas are (45,47) and (139,439).
+   const extra=clothes.naturalWidth?21:0;
+   portrait.width=outfit.width=baseArt.naturalWidth;
+   portrait.height=outfit.height=baseArt.naturalHeight+extra;
+   portrait.getContext("2d").drawImage(baseArt,0,0);
+   mask.width=tint.width=portrait.width;
+   mask.height=tint.height=portrait.height;
    const m=mask.getContext('2d');
    m.drawImage(portrait,0,0);
    const pixels=m.getImageData(0,0,mask.width,mask.height), data=pixels.data;
@@ -67,9 +73,18 @@ function createBoyfriend(ui, notify, redraw) {
      data[i+3]*=red/254*clamp(1-error/35,0,1);
    }
    m.putImageData(pixels,0,0);
+   if(extra){
+     const layer=outfit.getContext("2d");
+     layer.drawImage(clothes,94,392);
+     const coverage=layer.getImageData(0,0,outfit.width,outfit.height).data;
+     for(let i=0;i<alpha.length;i++)alpha[i]=Math.max(alpha[i],coverage[i*4+3]);
+   }
+   lastColor=null;
    redraw();
  };
- portrait.src='assets/Peggy_bfb.png';
+ baseArt.onload=clothes.onload=compose;
+ clothes.src="assets/Outfit1_1b.png";
+ baseArt.src='assets/Peggy_bfb.png';
  function hit(p){
    if(!alpha)return false;
    const x=Math.floor(mask.width/2+(p.x-b.x)*mask.height/(2*r*(1+squash*.65)));
@@ -95,7 +110,7 @@ function createBoyfriend(ui, notify, redraw) {
      speed+=((target-squash)*280-speed*12)*d;
      squash=clamp(squash+speed*d,-.32,.58);
      if(!target&&Math.abs(speed)+Math.abs(squash)<.003)speed=squash=0;
-     const rx=r*(1+squash*.65)*1044/1300, ry=r*(1-squash);
+     const rx=r*(1+squash*.65)*(alpha?mask.width/mask.height:1044/1300), ry=r*(1-squash);
      if(!b.held){
        b.vy+=1350*d;b.x+=b.vx*d;b.y+=b.vy*d;
        if(b.y>=ground-ry){
@@ -140,6 +155,7 @@ function createBoyfriend(ui, notify, redraw) {
    if(color!==original){
      c.save();if(fade<1&&previous!==original&&prior.width===mask.width)paint(prior);c.globalAlpha=fade;paint(tint);c.restore();
    }
+   paint(outfit);
  }
  function hearts(c){
    if(!attack)return;
