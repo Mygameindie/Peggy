@@ -1,0 +1,128 @@
+'use strict';
+// Separate from the sliceable actor list. Coordinates are in stage pixels.
+function createBoyfriend(ui, notify, redraw) {
+ const b={x:0,y:0,vx:0,vy:0,held:false};
+ let r, width, ground, attack=false, age=0, squash=0, speed=0, count=0;
+ const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
+ const original='#80c9fa', picker=ui('bfColor'), mode=ui('bfMode');
+ let color=original, previous=original, fade=1, next=0;
+ function choose(){
+   previous=color;
+   fade=mode.value==='random'?0:1;
+   const hue=(parseInt(previous.slice(4))||0)+45+Math.floor(Math.random()*270);
+   color=mode.value==='random' ? 'hsl('+(hue%360)+' 80% 73%)'
+     : mode.value==='custom'?picker.value:original;
+   next=performance.now()+5000;
+   redraw();
+ }
+ mode.onchange=choose;
+ picker.oninput=()=>{mode.value='custom';choose()};
+ function setAttack(on){
+   attack=on; age=0;
+   ui('attack').disabled=on;
+   ui('escape').disabled=!on;
+   redraw();
+ }
+ function resize(w,f,size){
+   r=size*.37;
+   b.x=width?b.x*w/width:w*.73;
+   b.y=ground?f-(ground-b.y)*r/(b.r||r):f-r;
+   width=w;ground=f;b.r=r;
+ }
+ function reset(){
+   setAttack(false);
+   Object.assign(b,{x:width*.73,y:ground-r,vx:0,vy:0,held:false});
+   squash=speed=0;
+ }
+ function launch(list,wake){
+   setAttack(false);
+   speed=-7;
+   for(const a of list){
+     if(a.held)continue;
+     wake(a);
+     const side=a.x===b.x?(Math.random()<.5?-1:1):Math.sign(a.x-b.x);
+     a.vx=side*(240+Math.random()*530);
+     a.vy=-Math.sqrt(2500*ground)*(.48+Math.random()*.38);
+     a.av=side*5;
+   }
+   notify('Escape!');
+ }
+ function hit(p){return Math.hypot((p.x-b.x)/(1+squash*.65),(p.y-b.y)/(1-squash))<=r}
+ function swipe(p,q){
+   const dx=q.x-p.x,dy=q.y-p.y;
+   const t=clamp(((b.x-p.x)*dx+(b.y-p.y)*dy)/(dx*dx+dy*dy||1),0,1);
+   if(hit({x:p.x+t*dx,y:p.y+t*dy})){speed=4;redraw()}
+ }
+ function step(dt,time,n){
+   if(mode.value==='random'&&time>=next)choose();
+   if(fade<1){fade=Math.min(1,fade+dt*3);redraw()}
+   count=n;
+   if(attack)age+=dt;
+   const target=b.held?clamp(.48-Math.hypot(b.vx,b.vy)/1200,-.25,.48):
+     attack&&age>.4?Math.min(.55,.08+Math.log2(n)*.095):0;
+   const moving=b.held||attack||Math.abs(speed)+Math.abs(squash)>0||b.vx||b.vy||b.y<ground-r-.1;
+   if(!moving)return false;
+   const steps=Math.max(1,Math.ceil(dt*100)),d=dt/steps;
+   for(let i=0;i<steps;i++){
+     speed+=((target-squash)*280-speed*12)*d;
+     squash=clamp(squash+speed*d,-.32,.58);
+     if(!target&&Math.abs(speed)+Math.abs(squash)<.003)speed=squash=0;
+     const rx=r*(1+squash*.65), ry=r*(1-squash);
+     if(!b.held){
+       b.vy+=1350*d;b.x+=b.vx*d;b.y+=b.vy*d;
+       if(b.y>=ground-ry){
+         if(b.vy>105){speed=Math.min(7,b.vy*.009);b.vy*=-.76}
+         else {b.vy=0;b.vx*=Math.exp(-5*d);if(Math.abs(b.vx)<2)b.vx=0}
+       }
+       if(b.y<ry&&b.vy<0)b.vy*=-.75;
+       if((b.x<rx&&b.vx<0)||(b.x>width-rx&&b.vx>0)){b.vx*=-.82;speed=-4}
+     }
+     b.x=clamp(b.x,rx,width-rx);b.y=clamp(b.y,ry,ground-ry);
+   }
+   return true;
+ }
+ function rush(a,i,dt,hw,hh){
+   const side=i%2?1:-1;
+   const offset=count===1?(b.x>width/2?-1:1)*r*1.43:
+     count<=5?side*r*.78:Math.sin(i*2.4)*r*Math.min(1.65,count*.09);
+   const x=clamp(b.x+offset,hw,width-hw);
+   const jump=Math.sin(Math.PI*clamp((age-.18-(i%7)*.03)/.48,0,1));
+   const y=clamp(b.y+r-hh-r*(jump+(count>5?(i%5)*.17:0)),hh,ground-hh);
+   const dx=x-a.x;
+   a.x+=clamp(dx,-width*dt*2,width*dt*2);
+   a.y+=(y-a.y)*Math.min(1,dt*14);
+   a.angle=Math.abs(dx)>4?Math.sin(age*26)*.18:-side*.12;
+   a.vx=a.vy=a.av=0;
+ }
+ function draw(c){
+   c.save();c.translate(b.x,b.y);c.scale(r*(1+squash*.65),r*(1-squash));
+   // Replace this normalized jelly portrait when the final artwork is ready.
+   const oval=(x,y,w,h,fill)=>{
+     c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fillStyle=fill;c.fill();
+   };
+   const ink='#314554';
+   if(fade<1){oval(0,0,1,1,previous);c.globalAlpha=fade}
+   oval(0,0,1,1,color);c.globalAlpha=1;c.strokeStyle=ink;c.lineWidth=.045;c.stroke();
+   oval(-.39,-.61,.21,.095,'#ffffffa8');
+   for(const side of [-1,1]){
+     oval(side*.36,-.05,.074,.125,ink);
+     oval(side*.38,-.1,.024,.033,'white');
+     oval(side*.55,.16,.15,.075,'#ff8faaa8');
+   }
+   if(attack&&count>20)oval(0,.19,.12,.16,ink);else {c.beginPath();c.moveTo(-.14,.13);c.quadraticCurveTo(0,attack&&count>5?-.04:.35,.14,.13);c.stroke()}
+   if(attack&&count>1)oval(.67,-.39,.065,.13,'#efffff');
+   c.restore();
+ }
+ function hearts(c){
+   if(!attack)return;
+   c.save();c.fillStyle='#ef527d';c.textAlign='center';
+   c.font='bold '+Math.max(16,r*.36)+'px sans-serif';
+   for(let i=0;i<Math.min(count+2,12);i++){
+     const t=(age+i*.31)%1;
+     c.globalAlpha=1-t*t;
+     c.fillText('♥',b.x+Math.sin(i*4+age)*r*1.65,Math.max(26,b.y-r*(1.9+t*1.6)));
+   }
+   c.restore();
+ }
+ return {b,resize,reset,hit,swipe,step,rush,draw,hearts,setAttack,launch,get active(){return attack}};
+}
