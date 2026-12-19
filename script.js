@@ -75,18 +75,29 @@ const floor=()=>h-39;
 // Size depends only on the screen, never on the number of clones.
 const targetScale=()=>Math.max(.03,Math.min((w-32)/(SOURCE.cw*2.7),(h-60)/(SOURCE.ch*2.4),.20));
 function makeActor(x=w/2,y=floor()-SOURCE.ch*targetScale()/2){return{x,y,vx:0,vy:0,angle:0,av:0,scale:targetScale(),held:false,sleeping:false,glow:0,growth:null}}
-function resetActors(){actors=[];actors.push(makeActor());sparks=[];trail=[];pointer=null;cuts=0;restDirty=true;hasMoving=true;needsFrame=true;updateCounters();stage.classList.remove("dragging");updateStatus("Ready to regrow")}
+const bf=createBoyfriend($,updateStatus,()=>needsFrame=true);
+$("attack").onclick=()=>{
+ if(!loaded)return;
+ bf.setAttack(true);
+ actors.forEach(wake);
+ $("gestureHint").classList.add("hide");
+ updateStatus("Here come the Peggys!");
+ beep(780);
+};
+$("escape").onclick=()=>{bf.launch(actors,wake);beep(360)};
+function resetActors(){bf.reset();actors=[];actors.push(makeActor(w*.29));sparks=[];trail=[];pointer=null;cuts=0;restDirty=true;hasMoving=true;needsFrame=true;updateCounters();stage.classList.remove("dragging");updateStatus("Ready to regrow")}
 function updateCounters(){$("sliceCount").textContent=cuts;$("cloneCount").textContent=actors.length;qualityLabel();resolution()}
 function resize(){
  const prevW=w,prevH=h;const r=stage.getBoundingClientRect();w=r.width;h=r.height;resolution(true);
+ bf.resize(w,floor(),SOURCE.cw*targetScale());
  if(!actors.length)resetActors();else{for(const a of actors){wake(a);a.x=prevW?a.x*w/prevW:w/2;a.y=prevH?a.y*h/prevH:floor()-SOURCE.ch*targetScale()/2;a.scale=targetScale();a.y=Math.min(a.y,floor()-SOURCE.ch*a.scale/2)}}
 }
 new ResizeObserver(resize).observe(stage);
 function updateStatus(msg){$("stageStatus").textContent=msg;clearTimeout(statusTimer);statusTimer=setTimeout(()=>{$("stageStatus").textContent=mode==="grab"?"Ready to pick up":"Ready to regrow"},1450)}
-function setMode(next){if(pointer?.actor){pointer.actor.held=false;stage.classList.remove("dragging")}pointer=null;mode=next;$("sliceMode").classList.toggle("active",mode==="slice");$("grabMode").classList.toggle("active",mode==="grab");$("sliceMode").setAttribute("aria-pressed",mode==="slice");$("grabMode").setAttribute("aria-pressed",mode==="grab");stage.classList.toggle("grab",mode==="grab");$("gestureHint").textContent=mode==="grab"?"Hold and drag Peggy · release to throw":"Swipe across Peggy";$("gestureHint").classList.remove("hide");updateStatus(mode==="grab"?"Ready to pick up":"Ready to regrow")}
+function setMode(next){if(pointer?.actor){pointer.actor.held=false;stage.classList.remove("dragging")}pointer=null;mode=next;$("sliceMode").classList.toggle("active",mode==="slice");$("grabMode").classList.toggle("active",mode==="grab");$("sliceMode").setAttribute("aria-pressed",mode==="slice");$("grabMode").setAttribute("aria-pressed",mode==="grab");stage.classList.toggle("grab",mode==="grab");$("gestureHint").textContent=mode==="grab"?"Hold to squish him · drag and release to throw":"Swipe across Peggy";$("gestureHint").classList.remove("hide");updateStatus(mode==="grab"?"Ready to pick up":"Ready to regrow")}
 $("sliceMode").onclick=()=>setMode("slice");$("grabMode").onclick=()=>setMode("grab");
 $("resetPos").onclick=resetActors;
-$("toss").onclick=()=>{for(const a of actors){wake(a);a.held=false;a.vy=-Math.sqrt(2*1250*Math.max(55,Math.min(h*.26,h-39-SOURCE.ch*a.scale-12)));a.vx=(Math.random()-.5)*100;a.av=(Math.random()-.5)*1.5;a.y-=12}updateStatus("Airborne!");$("gestureHint").classList.add("hide")};
+$("toss").onclick=()=>{bf.setAttack(false);for(const a of actors){wake(a);a.held=false;a.vy=-Math.sqrt(2*1250*Math.max(55,Math.min(h*.26,h-39-SOURCE.ch*a.scale-12)));a.vx=(Math.random()-.5)*100;a.av=(Math.random()-.5)*1.5;a.y-=12}updateStatus("Airborne!");$("gestureHint").classList.add("hide")};
 $("sound").onclick=()=>{sound=!sound;$("sound").setAttribute("aria-pressed",String(sound));$("sound").setAttribute("aria-label",sound?"Sound on":"Sound off");if(sound)beep(470)};
 function beep(freq=650){if(!sound)return;try{audio||=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==="suspended")audio.resume();const o=audio.createOscillator(),g=audio.createGain();o.type="sine";o.frequency.setValueAtTime(freq,audio.currentTime);o.frequency.exponentialRampToValueAtTime(freq*1.5,audio.currentTime+.11);g.gain.setValueAtTime(.055,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.15);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.16)}catch{}}
 function local(a,p){const x=p.x-a.x,y=p.y-a.y,co=Math.cos(a.angle),si=Math.sin(a.angle);return{x:SOURCE.cx+(x*co+y*si)/a.scale,y:SOURCE.cy+(-x*si+y*co)/a.scale}}
@@ -173,18 +184,18 @@ function trySlice(p,q){
 canvas.addEventListener("pointerdown",e=>{
  if(!loaded||pointer)return;e.preventDefault();const p=point(e);canvas.setPointerCapture(e.pointerId);pointer={id:e.pointerId,start:p,last:p,actor:null,eligible:actors.slice(),sliced:new Set(),vx:0,vy:0};
  if(mode==="grab"){
-  const a=[...actors].reverse().find(a=>hit(a,p));if(a){wake(a);pointer.actor=a;pointer.offsetX=a.x-p.x;pointer.offsetY=a.y-p.y;a.held=true;a.vx=a.vy=a.av=0;stage.classList.add("dragging");updateStatus("Holding Peggy")}
+  const a=[...actors].reverse().find(a=>hit(a,p))||(bf.hit(p)?bf.b:null);if(a){wake(a);pointer.actor=a;pointer.offsetX=a.x-p.x;pointer.offsetY=a.y-p.y;a.held=true;a.vx=a.vy=a.av=0;stage.classList.add("dragging");updateStatus(a===bf.b?"Squish!":"Holding Peggy")}
  }else{trail.push({...p,life:.22});needsFrame=true;}
 });
 canvas.addEventListener("pointermove",e=>{
  if(!pointer||e.pointerId!==pointer.id)return;e.preventDefault();const p=point(e),dt=Math.max(.008,(p.t-pointer.last.t)/1000);
- if(mode==="grab"&&pointer.actor){const a=pointer.actor;const vx=(p.x-pointer.last.x)/dt,vy=(p.y-pointer.last.y)/dt;pointer.vx=pointer.vx*.55+vx*.45;pointer.vy=pointer.vy*.55+vy*.45;a.x=p.x+pointer.offsetX;a.y=p.y+pointer.offsetY;a.angle=Math.max(-.3,Math.min(.3,pointer.vx*.00023));}
- else if(mode==="slice"){trail.push({...p,life:.22});const dist=Math.hypot(p.x-pointer.start.x,p.y-pointer.start.y);if(dist>22&&trySlice(pointer.start,p))$("gestureHint").classList.add("hide")}
+ if(mode==="grab"&&pointer.actor){const a=pointer.actor;const vx=(p.x-pointer.last.x)/dt,vy=(p.y-pointer.last.y)/dt;pointer.vx=pointer.vx*.55+vx*.45;pointer.vy=pointer.vy*.55+vy*.45;if(a===bf.b){a.vx=pointer.vx;a.vy=pointer.vy}a.x=p.x+pointer.offsetX;a.y=p.y+pointer.offsetY;a.angle=Math.max(-.3,Math.min(.3,pointer.vx*.00023));}
+ else if(mode==="slice"){bf.swipe(pointer.last,p);trail.push({...p,life:.22});const dist=Math.hypot(p.x-pointer.start.x,p.y-pointer.start.y);if(dist>22&&trySlice(pointer.start,p))$("gestureHint").classList.add("hide")}
  pointer.last=p;needsFrame=true;
 });
 function finish(e,cancel=false){
  if(!pointer||e.pointerId!==pointer.id)return;e.preventDefault();const p=point(e);
- if(pointer.actor){const a=pointer.actor;a.held=false;const stale=performance.now()-pointer.last.t>100;a.vx=cancel||stale?0:Math.max(-850,Math.min(850,pointer.vx));a.vy=cancel||stale?0:Math.max(-1100,Math.min(650,pointer.vy));a.av=a.vx*.002;stage.classList.remove("dragging");updateStatus("Dropped Peggy");$("gestureHint").classList.add("hide")}
+ if(pointer.actor){const a=pointer.actor;a.held=false;const stale=performance.now()-pointer.last.t>100;a.vx=cancel||stale?0:Math.max(-850,Math.min(850,pointer.vx));a.vy=cancel||stale?0:Math.max(-1100,Math.min(650,pointer.vy));a.av=a.vx*.002;stage.classList.remove("dragging");updateStatus(a===bf.b?"Boing!":"Dropped Peggy");$("gestureHint").classList.add("hide")}
  else if(mode==="slice"&&!cancel){if(trySlice(pointer.start,p))$("gestureHint").classList.add("hide")}
  pointer=null;
 }
@@ -239,9 +250,11 @@ function animate(time){
  const interval=eco?1000/24:actors.length>=160?1000/30:actors.length>=70?1000/45:1000/60;
  if(lastPaint&&time-lastPaint<interval-.8)return;
  const dt=Math.min(.065,(time-(lastPaint||time))/1000);lastPaint=time;
+ if(bf.step(dt,time,actors.length))needsFrame=true;
  if(!hasMoving&&!restDirty&&!needsFrame&&!sparks.length&&!trail.length)return;
  const goal=targetScale();
  hasMoving=false;
+ let slot=0;
  for(const a of actors){
   if(a.sleeping)continue;
   a.scale+=(goal-a.scale)*Math.min(1,dt*8);
@@ -252,6 +265,7 @@ function animate(time){
   const left=gr?((gr.bounds.minX-SOURCE.cx)*(1-t)+(SOURCE.x-SOURCE.cx)*t)*a.scale:-hw;
   const right=gr?((gr.bounds.maxX-SOURCE.cx)*(1-t)+(SOURCE.x+SOURCE.cw-SOURCE.cx)*t)*a.scale:hw;
   if(!a.held){
+   if(bf.active){bf.rush(a,slot++,dt,hw,hh);hasMoving=true;continue}
    a.vy+=1250*dt;a.x+=a.vx*dt;a.y+=a.vy*dt;a.angle+=a.av*dt;a.av*=Math.pow(.13,dt);a.angle*=Math.pow(.22,dt);
    if(a.y+contact>=floor()){
     a.y=floor()-contact;if(a.vy>125){a.vy*=-.37;a.vx*=.78;a.av*=.4}
@@ -266,7 +280,7 @@ function animate(time){
   if(!a.sleeping)hasMoving=true;
  }
  // Light crowd spacing only while a small crowd is moving.
- if(hasMoving&&actors.length>1&&actors.length<=20){
+ if(!bf.active&&hasMoving&&actors.length>1&&actors.length<=20){
   const ground=actors.filter(a=>!a.growth&&!a.held&&Math.abs(a.vy)<35&&floor()-a.y-SOURCE.ch*a.scale/2<4).sort((a,b)=>a.x-b.x);
   const pad=SOURCE.cw*goal/2+6,gap=Math.max(0,Math.min(SOURCE.cw*goal*.8,(w-2*pad)/Math.max(1,ground.length-1)));
   for(let i=1;i<ground.length;i++){
@@ -278,11 +292,13 @@ function animate(time){
  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
  ctx.fillStyle="#c0d8c4";ctx.fillRect(0,floor(),w,h-floor());
  ctx.strokeStyle="#a9c7b1";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(0,floor());ctx.lineTo(w,floor());ctx.stroke();
+ bf.draw(ctx);
  ctx.drawImage(restCanvas,0,0,w,h);
  if(actors.length<70&&!eco){
   ctx.fillStyle="#456a5328";ctx.beginPath();for(const a of actors)if(!a.sleeping){const rx=Math.max(4,SOURCE.cw*a.scale*.21);ctx.moveTo(a.x+rx,floor()+2);ctx.ellipse(a.x,floor()+2,rx,4,0,0,Math.PI*2)}ctx.fill();
  }
  for(const a of visualCrowd(false))paintActor(ctx,a);
+ bf.hearts(ctx);
  for(const s of sparks){s.life-=dt;s.vy+=270*dt;s.x+=s.vx*dt;s.y+=s.vy*dt;ctx.globalAlpha=Math.max(0,s.life*2);ctx.fillStyle="#f0ffdc";ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;sparks=sparks.filter(s=>s.life>0);
  for(const p of trail)p.life-=dt;
  trail=trail.filter(p=>p.life>0);
