@@ -32,6 +32,9 @@
    <div class="floor-label">REGENERATION CHAMBER</div>
   </div>
   <div class="play-footer">
+   <button class="action" id="attack" style="background:#ffdce8;color:#852952">♥ Peggy Attack!</button>
+   <button class="action" id="escape" disabled>✦ Escape!</button>
+   <label style="display:flex;align-items:center;gap:6px;font-size:13px">Boyfriend <select id="bfMode" class="action"><option value="original">Original</option><option value="custom">Custom</option><option value="random">Random · 5s</option></select><input type="color" id="bfColor" aria-label="Boyfriend color" value="#80c9fa"></label>
    <button class="action primary" id="toss">↗ Toss Peggy</button>
    <button class="action" id="resetPos" title="Reset the lab to one Peggy">↺ Reset lab</button>
    <span class="clone-status" id="qualityStatus">Cloning always on</span>
@@ -89,7 +92,8 @@
   </div>
  </div>
 </section>
-<script src="script.js?v=gallery2"></script>
+<script src="boyfriend.js"></script>
+<script src="script.js?v=couple1"></script>
 <script src="editor.js?v=gallery2"></script>
 </body>
 </html>
