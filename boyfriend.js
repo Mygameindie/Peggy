@@ -52,10 +52,57 @@ function createBoyfriend(ui, notify, redraw) {
  picker.value=original;
  let alpha, lastColor;
  const prior=document.createElement("canvas");
+
+ let selected="outfit1", design=null, designId=null;
+ const briefs=ui("briefColor"), briefLayer=document.createElement("canvas");
+ try{
+   const saved=localStorage.getItem("boyfriend_outfit");
+   if(["outfit1","custom","base"].includes(saved))selected=saved;
+   briefs.value=localStorage.getItem("boyfriend_briefs")||"#ffffff";
+ }catch{}
+ function wear(type){
+   selected=type;
+   try{localStorage.setItem("boyfriend_outfit",type)}catch{}
+   for(const key of ["base","outfit1"]){
+     const button=ui(key==="base"?"bf-baseOutfit":"bf-outfit1");
+     button.classList.toggle("active",type===key);
+     button.setAttribute("aria-pressed",type===key);
+   }
+   compose();
+   if(window.dispatchEvent)window.dispatchEvent(new CustomEvent("boyfriend:outfit",{detail:{type}}));
+ }
+ ui("bf-baseOutfit").onclick=()=>wear("base");
+ ui("bf-outfit1").onclick=()=>wear("outfit1");
+ window.BoyfriendWardrobe={
+   base:baseArt,
+   drawGuide(c){c.drawImage(baseArt,45,47);if(briefLayer.width===1044)c.drawImage(briefLayer,45,47)},
+   getActive:()=>({type:selected,customId:designId}),
+   setCustomLayer(source,activate,id){
+     design=document.createElement("canvas");design.width=1134;design.height=1500;
+     design.getContext("2d").drawImage(source,0,0);
+     designId=id;if(activate)wear("custom");
+   },
+   deleteCustomLayer(id){
+     if(id&&id!==designId)return;
+     design=null;designId=null;if(selected==="custom")wear("base");
+   }
+ };
+ function colorBriefs(){
+   try{localStorage.setItem("boyfriend_briefs",briefs.value)}catch{}
+   if(!briefLayer.width||briefLayer.width!==1044)return;
+   const c=briefLayer.getContext("2d");
+   c.globalCompositeOperation="source-in";c.fillStyle=briefs.value;
+   c.fillRect(0,0,briefLayer.width,briefLayer.height);
+   c.globalCompositeOperation="source-over";redraw();
+ }
+ briefs.oninput=colorBriefs;
+ ui("resetBrief").onclick=()=>{briefs.value="#ffffff";colorBriefs()};
+ wear(selected);
  function compose(){
    if(!baseArt.naturalWidth)return;
    // Crop origins on the shared canvas are (45,47) and (139,439).
-   const extra=clothes.naturalWidth?21:0;
+   const custom=selected==="custom"&&design;
+   const extra=selected==="outfit1"&&clothes.naturalWidth?21:0;
    portrait.width=outfit.width=baseArt.naturalWidth;
    portrait.height=outfit.height=baseArt.naturalHeight+extra;
    portrait.getContext("2d").drawImage(baseArt,0,0);
@@ -64,18 +111,29 @@ function createBoyfriend(ui, notify, redraw) {
    const m=mask.getContext('2d');
    m.drawImage(portrait,0,0);
    const pixels=m.getImageData(0,0,mask.width,mask.height), data=pixels.data;
+   briefLayer.width=mask.width;briefLayer.height=mask.height;
+   const briefCtx=briefLayer.getContext("2d");
+   const white=briefCtx.createImageData(mask.width,mask.height);
    alpha=new Uint8Array(mask.width*mask.height);
    for(let i=0;i<data.length;i+=4){
      alpha[i/4]=data[i+3];
      // Coverage of the gold fill, including antialiased edges against ink.
      const red=data[i], green=data[i+1], blue=data[i+2];
+     // Isolate neutral underwear pixels inside the original shorts bounds.
+     const x=i/4%mask.width, y=Math.floor(i/4/mask.width);
+     if(x>=405&&x<638&&y>=820&&y<956&&Math.max(red,green,blue)-Math.min(red,green,blue)<12){
+       white.data[i+3]=red*data[i+3]/255;
+       data[i+3]=0;
+     }
      const error=Math.abs(green-red*215/254)+Math.abs(blue-red*112/254);
      data[i+3]*=red/254*clamp(1-error/35,0,1);
    }
+   briefCtx.putImageData(white,0,0);
+   colorBriefs();
    m.putImageData(pixels,0,0);
-   if(extra){
+   if(extra||custom){
      const layer=outfit.getContext("2d");
-     layer.drawImage(clothes,94,392);
+     if(custom)layer.drawImage(design,-45,-47);else layer.drawImage(clothes,94,392);
      const coverage=layer.getImageData(0,0,outfit.width,outfit.height).data;
      for(let i=0;i<alpha.length;i++)alpha[i]=Math.max(alpha[i],coverage[i*4+3]);
    }
@@ -155,7 +213,12 @@ function createBoyfriend(ui, notify, redraw) {
    if(color!==original){
      c.save();if(fade<1&&previous!==original&&prior.width===mask.width)paint(prior);c.globalAlpha=fade;paint(tint);c.restore();
    }
-   paint(outfit);
+   if(briefs.value!=="#ffffff")paint(briefLayer);
+   // Keep all custom strokes, including hats and accessories outside the body.
+   if(selected==="custom"&&design){
+     const sx=halfW*2/mask.width,sy=halfH*2/mask.height;
+     c.drawImage(design,b.x-halfW-45*sx,b.y-halfH-47*sy,1134*sx,1500*sy);
+   }else paint(outfit);
  }
  function hearts(c){
    if(!attack)return;

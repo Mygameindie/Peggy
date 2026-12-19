@@ -181,22 +181,35 @@ function trySlice(p,q){
  if(count){updateCounters();updateStatus("Regrowing…");beep();if(navigator.vibrate)try{navigator.vibrate(18)}catch{}}
  return count>0;
 }
+function pickActor(p,touch){
+ const front=actors.slice().reverse();
+ const exact=q=>front.find(a=>hit(a,q))||(bf.hit(q)?bf.b:null);
+ const direct=exact(p);
+ if(direct||!touch)return direct;
+ // Search nearest visible pixels first so a nearby hand is easy to catch.
+ for(const radius of [8,16,23])for(let i=0;i<12;i++){
+   const angle=i*Math.PI/6;
+   const near=exact({x:p.x+radius*Math.cos(angle),y:p.y+radius*Math.sin(angle)});
+   if(near)return near;
+ }
+ return null;
+}
 canvas.addEventListener("pointerdown",e=>{
  if(!loaded||pointer)return;e.preventDefault();const p=point(e);canvas.setPointerCapture(e.pointerId);pointer={id:e.pointerId,start:p,last:p,actor:null,eligible:actors.slice(),sliced:new Set(),vx:0,vy:0};
  if(mode==="grab"){
-  const a=[...actors].reverse().find(a=>hit(a,p))||(bf.hit(p)?bf.b:null);if(a){wake(a);pointer.actor=a;pointer.offsetX=a.x-p.x;pointer.offsetY=a.y-p.y;a.held=true;a.vx=a.vy=a.av=0;stage.classList.add("dragging");updateStatus(a===bf.b?"Squish!":"Holding Peggy")}
+  const a=pickActor(p,e.pointerType==="touch");if(a){wake(a);pointer.actor=a;pointer.offsetX=a.x-p.x;pointer.offsetY=a.y-p.y;a.held=true;needsFrame=true;a.vx=a.vy=a.av=0;stage.classList.add("dragging");updateStatus(a===bf.b?"Squish!":"Holding Peggy")}
  }else{trail.push({...p,life:.22});needsFrame=true;}
 });
 canvas.addEventListener("pointermove",e=>{
  if(!pointer||e.pointerId!==pointer.id)return;e.preventDefault();const p=point(e),dt=Math.max(.008,(p.t-pointer.last.t)/1000);
- if(mode==="grab"&&pointer.actor){const a=pointer.actor;const vx=(p.x-pointer.last.x)/dt,vy=(p.y-pointer.last.y)/dt;pointer.vx=pointer.vx*.55+vx*.45;pointer.vy=pointer.vy*.55+vy*.45;if(a===bf.b){a.vx=pointer.vx;a.vy=pointer.vy}a.x=p.x+pointer.offsetX;a.y=p.y+pointer.offsetY;a.angle=Math.max(-.3,Math.min(.3,pointer.vx*.00023));}
+ if(mode==="grab"&&pointer.actor){const a=pointer.actor;const vx=(p.x-pointer.last.x)/dt,vy=(p.y-pointer.last.y)/dt;pointer.vx=pointer.vx*.55+vx*.45;pointer.vy=pointer.vy*.55+vy*.45;if(a===bf.b){a.vx=pointer.vx;a.vy=pointer.vy;pointer.lastMotion=p.t}a.x=p.x+pointer.offsetX;a.y=p.y+pointer.offsetY;a.angle=Math.max(-.3,Math.min(.3,pointer.vx*.00023));}
  else if(mode==="slice"){bf.swipe(pointer.last,p);trail.push({...p,life:.22});const dist=Math.hypot(p.x-pointer.start.x,p.y-pointer.start.y);if(dist>22&&trySlice(pointer.start,p))$("gestureHint").classList.add("hide")}
  pointer.last=p;needsFrame=true;
 });
 function finish(e,cancel=false){
  if(!pointer||e.pointerId!==pointer.id)return;e.preventDefault();const p=point(e);
  if(pointer.actor){const a=pointer.actor;a.held=false;const stale=performance.now()-pointer.last.t>100;a.vx=cancel||stale?0:Math.max(-850,Math.min(850,pointer.vx));a.vy=cancel||stale?0:Math.max(-1100,Math.min(650,pointer.vy));a.av=a.vx*.002;stage.classList.remove("dragging");updateStatus(a===bf.b?"Boing!":"Dropped Peggy");$("gestureHint").classList.add("hide")}
- else if(mode==="slice"&&!cancel){if(trySlice(pointer.start,p))$("gestureHint").classList.add("hide")}
+ else if(mode==="slice"&&!cancel&&Math.hypot(p.x-pointer.start.x,p.y-pointer.start.y)>18){if(trySlice(pointer.start,p))$("gestureHint").classList.add("hide")}
  pointer=null;
 }
 canvas.addEventListener("pointerup",e=>finish(e));canvas.addEventListener("pointercancel",e=>finish(e,true));canvas.addEventListener("lostpointercapture",e=>{if(pointer&&pointer.id===e.pointerId)finish(e,true)});
