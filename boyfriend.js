@@ -4,7 +4,7 @@ function createBoyfriend(ui, notify, redraw) {
  const b={x:0,y:0,vx:0,vy:0,held:false};
  let r, width, ground, attack=false, age=0, squash=0, speed=0, count=0;
  const clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
- const original='#80c9fa', picker=ui('bfColor'), mode=ui('bfMode');
+ const original='#fed770', picker=ui('bfColor'), mode=ui('bfMode');
  let color=original, previous=original, fade=1, next=0;
  function choose(){
    previous=color;
@@ -24,7 +24,7 @@ function createBoyfriend(ui, notify, redraw) {
    redraw();
  }
  function resize(w,f,size){
-   r=size*.37;
+   r=size*.598;
    b.x=width?b.x*w/width:w*.73;
    b.y=ground?f-(ground-b.y)*r/(b.r||r):f-r;
    width=w;ground=f;b.r=r;
@@ -47,7 +47,35 @@ function createBoyfriend(ui, notify, redraw) {
    }
    notify('Escape!');
  }
- function hit(p){return Math.hypot((p.x-b.x)/(1+squash*.65),(p.y-b.y)/(1-squash))<=r}
+
+ const portrait=new Image(), mask=document.createElement('canvas'), tint=document.createElement('canvas');
+ picker.value=original;
+ let alpha, lastColor;
+ const prior=document.createElement("canvas");
+ portrait.onload=()=>{
+   mask.width=tint.width=portrait.naturalWidth;
+   mask.height=tint.height=portrait.naturalHeight;
+   const m=mask.getContext('2d');
+   m.drawImage(portrait,0,0);
+   const pixels=m.getImageData(0,0,mask.width,mask.height), data=pixels.data;
+   alpha=new Uint8Array(mask.width*mask.height);
+   for(let i=0;i<data.length;i+=4){
+     alpha[i/4]=data[i+3];
+     // Coverage of the gold fill, including antialiased edges against ink.
+     const red=data[i], green=data[i+1], blue=data[i+2];
+     const error=Math.abs(green-red*215/254)+Math.abs(blue-red*112/254);
+     data[i+3]*=red/254*clamp(1-error/35,0,1);
+   }
+   m.putImageData(pixels,0,0);
+   redraw();
+ };
+ portrait.src='assets/Peggy_bfb.png';
+ function hit(p){
+   if(!alpha)return false;
+   const x=Math.floor(mask.width/2+(p.x-b.x)*mask.height/(2*r*(1+squash*.65)));
+   const y=Math.floor(mask.height/2+(p.y-b.y)*mask.height/(2*r*(1-squash)));
+   return x>=0&&x<mask.width&&y>=0&&y<mask.height&&alpha[y*mask.width+x]>30;
+ }
  function swipe(p,q){
    const dx=q.x-p.x,dy=q.y-p.y;
    const t=clamp(((b.x-p.x)*dx+(b.y-p.y)*dy)/(dx*dx+dy*dy||1),0,1);
@@ -67,7 +95,7 @@ function createBoyfriend(ui, notify, redraw) {
      speed+=((target-squash)*280-speed*12)*d;
      squash=clamp(squash+speed*d,-.32,.58);
      if(!target&&Math.abs(speed)+Math.abs(squash)<.003)speed=squash=0;
-     const rx=r*(1+squash*.65), ry=r*(1-squash);
+     const rx=r*(1+squash*.65)*1044/1300, ry=r*(1-squash);
      if(!b.held){
        b.vy+=1350*d;b.x+=b.vx*d;b.y+=b.vy*d;
        if(b.y>=ground-ry){
@@ -95,23 +123,23 @@ function createBoyfriend(ui, notify, redraw) {
    a.vx=a.vy=a.av=0;
  }
  function draw(c){
-   c.save();c.translate(b.x,b.y);c.scale(r*(1+squash*.65),r*(1-squash));
-   // Replace this normalized jelly portrait when the final artwork is ready.
-   const oval=(x,y,w,h,fill)=>{
-     c.beginPath();c.ellipse(x,y,w,h,0,0,Math.PI*2);c.fillStyle=fill;c.fill();
-   };
-   const ink='#314554';
-   if(fade<1){oval(0,0,1,1,previous);c.globalAlpha=fade}
-   oval(0,0,1,1,color);c.globalAlpha=1;c.strokeStyle=ink;c.lineWidth=.045;c.stroke();
-   oval(-.39,-.61,.21,.095,'#ffffffa8');
-   for(const side of [-1,1]){
-     oval(side*.36,-.05,.074,.125,ink);
-     oval(side*.38,-.1,.024,.033,'white');
-     oval(side*.55,.16,.15,.075,'#ff8faaa8');
+   if(!alpha)return;
+   if(color!==original&&color!==lastColor){
+     if(fade<1&&previous===lastColor){prior.width=tint.width;prior.height=tint.height;prior.getContext("2d").drawImage(tint,0,0)}
+     const t=tint.getContext('2d');
+     t.globalCompositeOperation='copy';
+     t.drawImage(mask,0,0);
+     t.globalCompositeOperation='source-in';
+     t.fillStyle=color;
+     t.fillRect(0,0,tint.width,tint.height);
+     lastColor=color;
    }
-   if(attack&&count>20)oval(0,.19,.12,.16,ink);else {c.beginPath();c.moveTo(-.14,.13);c.quadraticCurveTo(0,attack&&count>5?-.04:.35,.14,.13);c.stroke()}
-   if(attack&&count>1)oval(.67,-.39,.065,.13,'#efffff');
-   c.restore();
+   const halfW=r*(1+squash*.65)*mask.width/mask.height, halfH=r*(1-squash);
+   const paint=image=>c.drawImage(image,b.x-halfW,b.y-halfH,halfW*2,halfH*2);
+   paint(portrait);
+   if(color!==original){
+     c.save();if(fade<1&&previous!==original&&prior.width===mask.width)paint(prior);c.globalAlpha=fade;paint(tint);c.restore();
+   }
  }
  function hearts(c){
    if(!attack)return;
