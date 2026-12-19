@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#e7efe1">
 <title>Peggy · Regeneration Lab</title>
 <link rel="stylesheet" href="style.css">
-<link rel="stylesheet" href="editor.css?v=gallery2">
+<link rel="stylesheet" href="editor.css?v=ward3">
 </head>
 <body>
 <div class="app">
@@ -32,16 +32,32 @@
    <div class="floor-label">REGENERATION CHAMBER</div>
   </div>
   <div class="play-footer">
+   <button class="action" id="attack" style="background:#ffdce8;color:#852952">♥ Peggy Attack!</button>
+   <button class="action" id="escape" disabled>✦ Escape!</button>
+
    <button class="action primary" id="toss">↗ Toss Peggy</button>
    <button class="action" id="resetPos" title="Reset the lab to one Peggy">↺ Reset lab</button>
    <span class="clone-status" id="qualityStatus">Cloning always on</span>
   </div>
   <div class="outfit-picker" role="group" aria-label="Dress up">
-    <h2>Outfits</h2>
+    <h2>Peggy</h2>
     <button class="outfit-chip" id="baseOutfit" aria-pressed="false">Base</button>
     <button class="outfit-chip active" id="outfit1" aria-pressed="true"><img src="assets/Outfit1(1)b.png" alt="">Outfit 1</button>
     <div id="customOutfitList" class="custom-outfit-list" aria-label="Saved custom outfits"></div>
     <button class="outfit-chip custom-entry" id="openStudio">✎ Custom clothing</button>
+  </div>
+  <div class="outfit-picker" role="group" aria-label="Boyfriend wardrobe">
+    <h2>Boyfriend</h2>
+    <button class="outfit-chip" id="bf-baseOutfit">Base</button>
+    <button class="outfit-chip" id="bf-outfit1"><img src="assets/Outfit1_1b.png" alt="">Outfit 1</button>
+    <div id="bf-customOutfitList" class="custom-outfit-list"></div>
+    <button class="outfit-chip custom-entry" id="bf-openStudio">✎ Custom clothing</button>
+  </div>
+  <div class="bf-colors">
+   <label style="display:flex;align-items:center;gap:6px;font-size:13px">Skin <select id="bfMode" class="action"><option value="original">Original</option><option value="custom">Custom</option><option value="random">Random · 5s</option></select><input type="color" id="bfColor" aria-label="Skin color" value="#80c9fa"></label>
+    <label>Underwear <input id="briefColor" type="color" value="#ffffff"></label>
+    <button class="action" id="resetBrief">White</button>
+    <small>Choose Base to see underwear under his outfit.</small>
   </div>
  </section>
 
@@ -89,7 +105,8 @@
   </div>
  </div>
 </section>
-<script src="script.js?v=gallery2"></script>
-<script src="editor.js?v=gallery2"></script>
+<script src="boyfriend.js?v=ward3"></script>
+<script src="script.js?v=ward3"></script>
+<script src="editor.js?v=ward3"></script>
 </body>
 </html>
